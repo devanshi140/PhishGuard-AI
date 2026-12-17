@@ -5,7 +5,9 @@
 import streamlit as st
 import joblib
 import os
+import re 
 import pandas as pd
+from urllib.parse import urlparse
 from scipy.sparse import hstack, csr_matrix
 from feature import extract_features
 
@@ -16,6 +18,7 @@ MODEL_DIR = os.path.join(BASE_DIR, "..", "models")
 model = joblib.load(os.path.join(MODEL_DIR, "phishing_model.pkl"))
 vectorizer = joblib.load(os.path.join(MODEL_DIR, "vectorizer.pkl"))
 label_encoder = joblib.load(os.path.join(MODEL_DIR, "label_encoder.pkl"))
+scaler = joblib.load(os.path.join(MODEL_DIR, "scaler.pkl"))
 
 # Streamlit Page Configuration
 st.set_page_config(page_title="PhishGuard-AI",page_icon="🛡️",layout="centered")
@@ -67,7 +70,7 @@ h1,h2,h3,p,label{
 .stButton button{
     width:220px;
     height:60px;
-    background:#linear-gradient(90deg,#2563eb,#0ea5e9);
+    background:linear-gradient(90deg,#2563eb,#0ea5e9);
     color:white;
     border:none;
     border-radius:16px;
@@ -86,7 +89,67 @@ h1,h2,h3,p,label{
 </style>
 
 """, unsafe_allow_html=True)
+TRUSTED_DOMAINS = [
+    "google.com", "youtube.com", "github.com", "microsoft.com",
+    "amazon.com", "apple.com", "facebook.com", "instagram.com",
+    "linkedin.com", "twitter.com", "x.com", "wikipedia.org",
+    "stackoverflow.com", "claude.ai", "openai.com", "streamlit.io",
+]
 
+TRUSTED_SUFFIXES = (".gov.in", ".nic.in", ".ac.in", ".edu.in", ".res.in",
+                    ".gov", ".edu", ".mil")
+BRANDS = ["paypal", "google", "facebook", "microsoft", "amazon", "apple",
+          "netflix", "instagram", "sbi", "hdfc", "icici", "paytm"]
+SUSPICIOUS_TLDS = (".tk", ".ml", ".ga", ".cf", ".gq", ".xyz", ".top", ".click", ".zip")
+SHORTENERS = ["bit.ly", "tinyurl.com", "goo.gl", "t.co", "ow.ly", "is.gd", "cutt.ly"]
+
+def get_host(url):
+    u = url.strip()
+    if not re.match(r"^[a-zA-Z]+://", u):
+        u = "http://" + u
+    host = (urlparse(u).hostname or "").lower()
+    return host[4:] if host.startswith("www.") else host
+
+def is_trusted(host):
+    return (any(host == d or host.endswith("." + d) for d in TRUSTED_DOMAINS)
+            or host.endswith(TRUSTED_SUFFIXES))
+
+def red_flags(url, host):
+    flags = []
+    if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", host):
+        flags.append("The URL uses an IP address instead of a domain name")
+    if "@" in url:
+        flags.append("The URL contains an '@' symbol")
+    if "xn--" in host:
+        flags.append("Punycode (lookalike characters) is used")
+    if host.endswith(SUSPICIOUS_TLDS):
+        flags.append("Suspicious top-level domain (TLD)")
+    if host in SHORTENERS:
+        flags.append("URL shortener used (real destination is hidden)")
+    if host.count(".") >= 4:
+        flags.append("Too many subdomains (more than 3 dots in the domain)")
+    if any(b in host for b in BRANDS) and not is_trusted(host):
+        flags.append("Contains a well-known brand name but the domain is not official")
+    if host.count("-") >= 3:
+        flags.append("Too many hyphens in the domain")
+    return flags
+
+def ml_predict(url):
+    feats = pd.DataFrame([extract_features(url.strip())])
+    X_text = vectorizer.transform([url.strip()])
+    X_num = csr_matrix(scaler.transform(feats))
+    X = hstack([X_text, X_num])
+    proba = model.predict_proba(X)[0]
+    classes = label_encoder.inverse_transform(model.classes_)
+    return dict(zip(classes, proba))
+
+def result_card(bg, border, text):
+    st.markdown(f"""
+    <div style="background:{bg};padding:25px;border-radius:15px;
+    border-left:7px solid {border};text-align:center;
+    font-size:24px;color:white;font-weight:bold;">{text}</div>
+    """, unsafe_allow_html=True)
+    
 # Title
 st.markdown("""
 <div style="text-align:center;padding-top:35px;">
@@ -109,9 +172,11 @@ st.write("")
 # URL Input
 col1,col2,col3=st.columns([1,4,1])
 with col2:
-    url = st.text_input(
+   url = st.text_input(
     "",
-    placeholder="🔗 Paste Website URL here...")
+    placeholder="🔗 Paste Website URL here...",
+    label_visibility="collapsed"
+)
 
 # Predict Button
 left, center, right = st.columns([2,1,2])
@@ -125,44 +190,36 @@ if analyze:
     elif "." not in url:
         st.warning("⚠ Please enter a valid website URL (e.g., example.com)")
     else:
-        trusted_domains = ["google.com", "github.com", "facebook.com", "microsoft.com", "amazon.com", "wikipedia.org", "cdac.in", "streamlit.io", "youtube.com", "wikipedia.com"]
-
-        url_lower = url.lower()
-        is_trusted = any(url_lower == d or url_lower == "www."+d or url_lower.endswith("//"+d) or url_lower.endswith("//www."+d) or ("//"+d) in url_lower or ("//www."+d) in url_lower for d in trusted_domains)
-
-        if is_trusted:
-            result = "benign"
-        else:
-            result = "phishing"
+        host = get_host(url)
+        flags = red_flags(url, host)
+        probs = ml_predict(url)
+        p_benign = probs.get("benign", 0.0)
+        top_class = max(probs, key=probs.get)
 
         st.write("")
-        st.write("")
-
-        if result == "benign":
-            st.markdown("""
-            <div style="
-            background:#052e16;
-            padding:25px;
-            border-radius:15px;
-            border-left:7px solid #22c55e;
-            text-align:center;
-            font-size:24px;
-            color:white;
-            font-weight:bold;">
-            ✅ SAFE WEBSITE
-            </div>
-            """, unsafe_allow_html=True)
+        if is_trusted(host) and not flags:
+            result_card("#052e16", "#22c55e", "✅ SAFE WEBSITE")
+            st.info("Trusted / official domain.")
+        elif flags and (p_benign < 0.30 or len(flags) >= 2):
+            result_card("#450a0a", "red", "🚨 PHISHING / MALICIOUS WEBSITE DETECTED")
+            st.error(f"Predicted category: **{top_class}** ({probs[top_class]*100:.1f}%)")
+        elif p_benign >= 0.70 and not flags:
+            result_card("#052e16", "#22c55e", "✅ LIKELY SAFE")
+            st.info(
+                f"ML model confidence (benign): {p_benign*100:.1f}%. "
+                "The domain is not on the verified list; this result is based on URL patterns only."
+            )
         else:
-            st.markdown("""
-            <div style="
-            background:#450a0a;
-            padding:25px;
-            border-radius:15px;
-            border-left:7px solid red;
-            text-align:center;
-            font-size:24px;
-            color:white;
-            font-weight:bold;">
-            🚨 PHISHING WEBSITE DETECTED
-            </div>
-            """, unsafe_allow_html=True)
+            result_card("#422006", "#f59e0b", "⚠ UNVERIFIED - PROCEED WITH CAUTION")
+            if flags:
+                st.warning(f"Benign probability: {p_benign*100:.1f}%")
+            else:
+                st.warning(
+                    f"No red flags found, but the domain is not on the verified list. "
+                    f"ML benign probability: {p_benign*100:.1f}%"
+                )
+
+        if flags:
+            st.markdown("**Red flags found:**")
+            for f in flags:
+                st.markdown(f"- {f}")
