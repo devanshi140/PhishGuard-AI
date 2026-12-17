@@ -1,40 +1,90 @@
 # PhishGuard-AI
 
-An AI-powered phishing URL detection system that uses Machine Learning to identify whether a website URL is safe or phishing.
+A phishing URL detector that combines a machine-learning classifier with rule-based checks. Paste a URL into the Streamlit app and get a verdict (Safe, Likely Safe, Unverified or Phishing) with the reasons behind it.
 
-## Features
+Built during Summer Industrial Training in Artificial Intelligence & Cyber Security at C-DAC Mohali.
 
-- Real-time phishing URL detection
-- Hybrid Rule-Based + Machine Learning detection
-- TF-IDF feature extraction
-- Logistic Regression model
-- Streamlit web application
+## Demo
 
-## Tech Stack
+| Home | Safe URL | Phishing URL |
+|---|---|---|
+| ![Home](images/home_page.jpg) | ![Safe](images/safe_prediction.jpg) | ![Phishing](images/phishing_prediction.jpg) |
 
-- Python
-- Pandas
-- NumPy
-- Scikit-learn
-- TF-IDF Vectorizer
-- Logistic Regression
-- Naive Bayes
-- Decision Tree
-- Streamlit
-- Joblib
-- Matplotlib
+## How it works
 
-## Project Structure
+1. **Features.** Each URL is turned into 5,000 TF-IDF text features plus 7 structural features (URL length, number of dots, hyphens and digits, IP address present, `@` present, count of suspicious keywords). The structural features are scaled with `MinMaxScaler`.
+2. **ML model.** A Logistic Regression model predicts one of four classes: benign, phishing, defacement or malware. The app uses its predicted probabilities.
+3. **Rule layer.** The hostname is checked against a trusted-domain list (exact match or subdomain, not a substring match). Red flags such as an IP address as host, `@` in the URL, punycode, suspicious TLDs, URL shorteners, too many subdomains or hyphens, and a brand name on an unofficial domain are collected.
+4. **Verdict.** The rules and the ML probability are combined into one of four results, and the red flags found are listed in the app.
+
+## Dataset
+
+[Malicious URLs dataset](https://www.kaggle.com/datasets/sid321axn/malicious-urls-dataset) (`malicious_phish.csv`): 651,191 URLs.
+
+| Class | URLs |
+|---|---|
+| benign | 428,103 |
+| defacement | 96,457 |
+| phishing | 94,111 |
+| malware | 32,520 |
+
+## Results
+
+80/20 train-test split (130,239 test URLs), 4-class accuracy:
+
+| Model | Accuracy |
+|---|---|
+| Decision Tree (max depth 20) | 94.26% |
+| Logistic Regression | 93.69% |
+| Multinomial Naive Bayes | 88.23% |
+
+Always predicting "benign" would score about 65.7% on this dataset, so accuracy alone flatters the models. Per-class results for Logistic Regression:
+
+| Class | Precision | Recall | F1 |
+|---|---|---|---|
+| benign | 0.94 | 0.98 | 0.96 |
+| defacement | 0.97 | 0.98 | 0.97 |
+| malware | 0.98 | 0.92 | 0.95 |
+| phishing | 0.87 | 0.69 | 0.77 |
+
+Phishing is the hardest class: many phishing URLs are predicted as benign. This is why the app adds a rule layer and an "Unverified" verdict instead of trusting the model blindly.
+
+## Tech stack
+
+Python, Pandas, NumPy, Scikit-learn (TF-IDF, Logistic Regression, Naive Bayes, Decision Tree), SciPy, Joblib, Matplotlib, Streamlit.
+
+## Run locally
+
+```bash
+git clone https://github.com/devanshi140/PhishGuard-AI.git
+cd PhishGuard-AI
+pip install -r requirements.txt
+streamlit run app/app.py
+```
+
+To retrain the models, run `notebooks/Model_Training.ipynb`. It reads `dataset/malicious_phish.csv` and saves the artifacts to `models/`.
+
+## Project structure
 
 ```text
 PhishGuard-AI
-├── app
-├── dataset
-├── images
-├── models
-├── notebooks
-├── presentation
-├── report
+├── app            # Streamlit app and feature extraction
+├── dataset        # malicious_phish.csv
+├── images         # screenshots
+├── models         # saved model, vectorizer, label encoder, scaler
+├── notebooks      # training and evaluation notebook
+├── presentation   # project slides
+├── report         # project report (PDF)
 ├── README.md
 └── requirements.txt
 ```
+
+## Limitations
+
+- It looks only at the URL text. It does not check page content, domain age, WHOIS or SSL details.
+- The trusted-domain list is small and hand-written.
+- Phishing recall is 69%, so the tool is a helper and not a replacement for careful checking.
+
+## Future work
+
+Class-imbalance handling (SMOTE, class weights), domain and WHOIS features, a browser extension, and regular retraining on fresh URLs.
