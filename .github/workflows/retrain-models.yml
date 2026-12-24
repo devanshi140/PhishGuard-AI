@@ -18,7 +18,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install dependencies
-        run: pip install -r requirements.txt nbclient nbformat ipykernel
+        run: pip install -r requirements.txt nbconvert nbclient nbformat ipykernel
       - name: Run training notebook
         working-directory: notebooks
         run: jupyter nbconvert --to notebook --execute Model_Training.ipynb --output-dir /tmp --output executed.ipynb --ExecutePreprocessor.timeout=1800
