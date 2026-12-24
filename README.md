@@ -13,7 +13,7 @@ Built during Summer Industrial Training in Artificial Intelligence & Cyber Secur
 ## How it works
 
 1. **Features.** Each URL is turned into 5,000 TF-IDF text features plus 7 structural features (URL length, number of dots, hyphens and digits, IP address present, `@` present, count of suspicious keywords). The structural features are scaled with `MinMaxScaler`.
-2. **ML model.** Before prediction the URL is cleaned: lowercased, with the scheme (`http://`, `https://`) and a leading `www.` removed. Without this step the model is biased, because only 8% of benign URLs in the dataset have a scheme but almost all malicious URLs do. A Logistic Regression model then predicts one of four classes: benign, phishing, defacement or malware. The app uses its predicted probabilities.
+2. **ML model.** Before prediction the URL is cleaned: lowercased, with the scheme (`http://`, `https://`) and a leading `www.` removed. The training notebook uses the same cleaning step, so a retrain keeps the same behavior. Cleaning removes a shortcut: without it the model is biased, because only 8% of benign URLs in the dataset have a scheme but almost all malicious URLs do. A Logistic Regression model then predicts one of four classes: benign, phishing, defacement or malware. The app uses its predicted probabilities.
 3. **Rule layer.** The hostname is checked against a trusted-domain list (exact match or subdomain, not a substring match). The list includes the official domains of each brand (for example `paypal.com`, `netflix.com`, `amazon.in`, `sbi.co.in`). Red flags such as an IP address as host, `@` in the URL, punycode, suspicious TLDs, URL shorteners, too many subdomains or hyphens, and a brand name on an unofficial domain are collected. Strong flags (IP host, `@`, punycode, suspicious TLD, shortener, unofficial brand) give a phishing verdict on their own. Email addresses are rejected with a clear message.
 4. **Verdict.** The rules and the ML probability are combined into one of four results, and the red flags found are listed in the app.
 
@@ -30,24 +30,26 @@ Built during Summer Industrial Training in Artificial Intelligence & Cyber Secur
 
 ## Results
 
-80/20 train-test split (130,239 test URLs), 4-class accuracy:
+These results come from the current pipeline: URLs are cleaned (scheme and leading `www.` removed) before feature extraction and TF-IDF. 80/20 train-test split (130,239 test URLs), 4-class accuracy:
 
 | Model | Accuracy |
 |---|---|
-| Decision Tree (max depth 20) | 94.26% |
-| Logistic Regression | 93.69% |
-| Multinomial Naive Bayes | 88.23% |
+| Logistic Regression | 88.43% |
+| Multinomial Naive Bayes | 85.50% |
+| Decision Tree (max depth 20) | 83.98% |
 
-Always predicting "benign" would score about 65.7% on this dataset, so accuracy alone flatters the models. Per-class results for Logistic Regression:
+Cleaning removes the scheme from the input. The model cannot use `http://` or `https://` as a hint any more, so this accuracy is lower than a model that sees raw URLs. That raw-URL score does not apply after this cleaning step.
+
+Always predicting "benign" would score about 65.9% on this test set, so accuracy alone flatters the models. Per-class results for Logistic Regression:
 
 | Class | Precision | Recall | F1 |
 |---|---|---|---|
-| benign | 0.94 | 0.98 | 0.96 |
-| defacement | 0.97 | 0.98 | 0.97 |
+| benign | 0.88 | 0.96 | 0.92 |
+| defacement | 0.94 | 0.91 | 0.92 |
 | malware | 0.98 | 0.92 | 0.95 |
-| phishing | 0.87 | 0.69 | 0.77 |
+| phishing | 0.77 | 0.48 | 0.59 |
 
-Phishing is the hardest class: many phishing URLs are predicted as benign. This is why the app adds a rule layer and an "Unverified" verdict instead of trusting the model blindly.
+Phishing is the hardest class: the model alone finds fewer than half of the phishing URLs. This is why the app adds a rule layer that gives strong red flags a phishing verdict on their own, and an "Unverified" verdict instead of trusting the model blindly.
 
 ## Tech stack
 
@@ -62,7 +64,7 @@ pip install -r requirements.txt
 streamlit run app/app.py
 ```
 
-To retrain the models, run `notebooks/Model_Training.ipynb`. It reads `dataset/malicious_phish.csv` and saves the artifacts to `models/`.
+The app loads the saved artifacts from `models/`. To retrain them, run `notebooks/Model_Training.ipynb`. It reads `dataset/malicious_phish.csv`, cleans the URLs with the same `normalize_url` function as the app, and saves the artifacts to `models/`.
 
 ## Project structure
 
@@ -83,7 +85,7 @@ PhishGuard-AI
 
 - It looks only at the URL text. It does not check page content, domain age, WHOIS or SSL details.
 - The trusted-domain list is small and hand-written. A safe site that is not on the list is judged by the model and the rules only, so an unusual path can still return "Unverified".
-- Phishing recall is 69%, so the tool is a helper and not a replacement for careful checking.
+- The ML model alone has a phishing recall of 48% after URL cleaning. The rule layer carries much of the detection, so the tool is a helper and not a replacement for careful checking.
 
 ## Future work
 
