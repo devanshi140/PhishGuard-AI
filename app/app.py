@@ -100,8 +100,46 @@ TRUSTED_SUFFIXES = (".gov.in", ".nic.in", ".ac.in", ".edu.in", ".res.in",
                     ".gov", ".edu", ".mil")
 BRANDS = ["paypal", "google", "facebook", "microsoft", "amazon", "apple",
           "netflix", "instagram", "sbi", "hdfc", "icici", "paytm"]
+
+# Official domains for each brand. A brand name in the host is not a red flag
+# when the host is (a subdomain of) one of these domains.
+BRAND_DOMAINS = {
+    "paypal": ("paypal.com", "paypal.me"),
+    "google": ("google.com", "google.co.in", "google.co.uk", "google.de", "google.org"),
+    "facebook": ("facebook.com", "fb.com"),
+    "microsoft": ("microsoft.com", "live.com", "office.com", "outlook.com", "bing.com"),
+    "amazon": ("amazon.com", "amazon.in", "amazon.co.uk", "amazon.de", "amazon.fr",
+               "amazon.ca", "amazon.com.au", "amazon.co.jp", "amazon.it", "amazon.es",
+               "amazon.sg", "amazon.ae"),
+    "apple": ("apple.com", "icloud.com"),
+    "netflix": ("netflix.com",),
+    "instagram": ("instagram.com",),
+    "sbi": ("sbi.co.in", "onlinesbi.sbi", "sbiyono.sbi", "statebankofindia.com"),
+    "hdfc": ("hdfcbank.com", "hdfc.com", "hdfclife.com"),
+    "icici": ("icicibank.com", "icicibank.co.in", "icici.com"),
+    "paytm": ("paytm.com", "paytmbank.com"),
+}
+TRUSTED_DOMAINS = TRUSTED_DOMAINS + [d for domains in BRAND_DOMAINS.values() for d in domains]
+
 SUSPICIOUS_TLDS = (".tk", ".ml", ".ga", ".cf", ".gq", ".xyz", ".top", ".click", ".zip")
 SHORTENERS = ["bit.ly", "tinyurl.com", "goo.gl", "t.co", "ow.ly", "is.gd", "cutt.ly"]
+EMAIL_PATTERN = re.compile(r"^[^@\s/:]+@[^@\s/:]+\.[a-zA-Z]{2,}$")
+
+STRONG_FLAGS = {
+    "The URL uses an IP address instead of a domain name",
+    "The URL contains an '@' symbol",
+    "Punycode (lookalike characters) is used",
+    "Suspicious top-level domain (TLD)",
+    "URL shortener used (real destination is hidden)",
+    "Contains a well-known brand name but the domain is not official",
+}
+
+def normalize_url(url):
+    u = url.strip().lower()
+    u = re.sub(r"^[a-z][a-z0-9+.-]*://", "", u)
+    if u.startswith("www."):
+        u = u[4:]
+    return u.rstrip("/")
 
 def get_host(url):
     u = url.strip()
@@ -135,8 +173,9 @@ def red_flags(url, host):
     return flags
 
 def ml_predict(url):
-    feats = pd.DataFrame([extract_features(url.strip())])
-    X_text = vectorizer.transform([url.strip()])
+    text = normalize_url(url)
+    feats = pd.DataFrame([extract_features(text)])
+    X_text = vectorizer.transform([text])
     X_num = csr_matrix(scaler.transform(feats))
     X = hstack([X_text, X_num])
     proba = model.predict_proba(X)[0]
@@ -187,6 +226,8 @@ with center:
 if analyze:
     if url.strip() == "":
         st.warning("⚠ Please enter a website URL.")
+    elif EMAIL_PATTERN.match(url.strip()):
+        st.warning("⚠ This looks like an email address. Please enter a website URL (e.g., example.com).")
     elif "." not in url:
         st.warning("⚠ Please enter a valid website URL (e.g., example.com)")
     else:
@@ -200,9 +241,13 @@ if analyze:
         if is_trusted(host) and not flags:
             result_card("#052e16", "#22c55e", "✅ SAFE WEBSITE")
             st.info("Trusted / official domain.")
-        elif flags and (p_benign < 0.30 or len(flags) >= 2):
+        elif flags and (any(f in STRONG_FLAGS for f in flags) or p_benign < 0.30 or len(flags) >= 2):
             result_card("#450a0a", "red", "🚨 PHISHING / MALICIOUS WEBSITE DETECTED")
-            st.error(f"Predicted category: **{top_class}** ({probs[top_class]*100:.1f}%)")
+            if any(f in STRONG_FLAGS for f in flags):
+                st.error("The phishing verdict comes from the red flag rules below.")
+                st.info(f"ML model prediction: {top_class} ({probs[top_class]*100:.1f}%)")
+            else:
+                st.error(f"Predicted category: **{top_class}** ({probs[top_class]*100:.1f}%)")
         elif p_benign >= 0.70 and not flags:
             result_card("#052e16", "#22c55e", "✅ LIKELY SAFE")
             st.info(

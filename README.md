@@ -13,8 +13,8 @@ Built during Summer Industrial Training in Artificial Intelligence & Cyber Secur
 ## How it works
 
 1. **Features.** Each URL is turned into 5,000 TF-IDF text features plus 7 structural features (URL length, number of dots, hyphens and digits, IP address present, `@` present, count of suspicious keywords). The structural features are scaled with `MinMaxScaler`.
-2. **ML model.** A Logistic Regression model predicts one of four classes: benign, phishing, defacement or malware. The app uses its predicted probabilities.
-3. **Rule layer.** The hostname is checked against a trusted-domain list (exact match or subdomain, not a substring match). Red flags such as an IP address as host, `@` in the URL, punycode, suspicious TLDs, URL shorteners, too many subdomains or hyphens, and a brand name on an unofficial domain are collected.
+2. **ML model.** Before prediction the URL is cleaned: lowercased, with the scheme (`http://`, `https://`) and a leading `www.` removed. Without this step the model is biased, because only 8% of benign URLs in the dataset have a scheme but almost all malicious URLs do. A Logistic Regression model then predicts one of four classes: benign, phishing, defacement or malware. The app uses its predicted probabilities.
+3. **Rule layer.** The hostname is checked against a trusted-domain list (exact match or subdomain, not a substring match). The list includes the official domains of each brand (for example `paypal.com`, `netflix.com`, `amazon.in`, `sbi.co.in`). Red flags such as an IP address as host, `@` in the URL, punycode, suspicious TLDs, URL shorteners, too many subdomains or hyphens, and a brand name on an unofficial domain are collected. Strong flags (IP host, `@`, punycode, suspicious TLD, shortener, unofficial brand) give a phishing verdict on their own. Email addresses are rejected with a clear message.
 4. **Verdict.** The rules and the ML probability are combined into one of four results, and the red flags found are listed in the app.
 
 ## Dataset
@@ -82,7 +82,7 @@ PhishGuard-AI
 ## Limitations
 
 - It looks only at the URL text. It does not check page content, domain age, WHOIS or SSL details.
-- The trusted-domain list is small and hand-written.
+- The trusted-domain list is small and hand-written. A safe site that is not on the list is judged by the model and the rules only, so an unusual path can still return "Unverified".
 - Phishing recall is 69%, so the tool is a helper and not a replacement for careful checking.
 
 ## Future work
