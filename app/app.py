@@ -121,6 +121,9 @@ BRAND_DOMAINS = {
 }
 TRUSTED_DOMAINS = TRUSTED_DOMAINS + [d for domains in BRAND_DOMAINS.values() for d in domains]
 
+# Minimum benign probability for LIKELY SAFE when no red flag is found.
+LIKELY_SAFE_MIN_BENIGN = 0.65
+
 SUSPICIOUS_TLDS = (".tk", ".ml", ".ga", ".cf", ".gq", ".xyz", ".top", ".click", ".zip")
 SHORTENERS = ["bit.ly", "tinyurl.com", "goo.gl", "t.co", "ow.ly", "is.gd", "cutt.ly"]
 EMAIL_PATTERN = re.compile(r"^[^@\s/:]+@[^@\s/:]+\.[a-zA-Z]{2,}$")
@@ -248,7 +251,7 @@ if analyze:
                 st.info(f"ML model prediction: {top_class} ({probs[top_class]*100:.1f}%)")
             else:
                 st.error(f"Predicted category: **{top_class}** ({probs[top_class]*100:.1f}%)")
-        elif p_benign >= 0.70 and not flags:
+        elif p_benign >= LIKELY_SAFE_MIN_BENIGN and not flags:
             result_card("#052e16", "#22c55e", "✅ LIKELY SAFE")
             st.info(
                 f"ML model confidence (benign): {p_benign*100:.1f}%. "
