@@ -94,6 +94,23 @@ TRUSTED_DOMAINS = [
     "amazon.com", "apple.com", "facebook.com", "instagram.com",
     "linkedin.com", "twitter.com", "x.com", "wikipedia.org",
     "stackoverflow.com", "claude.ai", "openai.com", "streamlit.io",
+    # Well-known safe developer, project and organisation sites. The public
+    # training data labels many of their URLs as phishing by mistake, and the
+    # ML model learns words like "python" or "mozilla" as phishing hints.
+    # The verified list keeps these sites safe without changing the model.
+    "python.org", "pypi.org", "mozilla.org", "w3.org", "gnu.org",
+    "apache.org", "debian.org", "ubuntu.com", "kernel.org", "php.net",
+    "perl.org", "ietf.org", "iana.org", "cpan.org", "nodejs.org",
+    "npmjs.com", "golang.org", "rust-lang.org", "ruby-lang.org",
+    "swift.org", "kotlinlang.org", "dart.dev", "flutter.dev",
+    "react.dev", "angular.io", "vuejs.org", "jquery.com",
+    "getbootstrap.com", "typescriptlang.org", "r-project.org",
+    "drupal.org", "wordpress.org", "joomla.org", "docker.com",
+    "cloudflare.com", "gitlab.com", "bitbucket.org", "atlassian.com",
+    "slack.com", "discord.com", "anthropic.com",
+    # Well-known news, media and company sites.
+    "bbc.co.uk", "adobe.com", "ibm.com", "oracle.com", "intel.com",
+    "nvidia.com", "samsung.com", "sony.com",
 ]
 
 TRUSTED_SUFFIXES = (".gov.in", ".nic.in", ".ac.in", ".edu.in", ".res.in",
@@ -121,8 +138,9 @@ BRAND_DOMAINS = {
 }
 TRUSTED_DOMAINS = TRUSTED_DOMAINS + [d for domains in BRAND_DOMAINS.values() for d in domains]
 
-# Minimum benign probability for LIKELY SAFE when no red flag is found.
-LIKELY_SAFE_MIN_BENIGN = 0.65
+# Minimum benign probability for the "no red flags found" result.
+# It is a caution result, not a claim that the site is safe.
+NO_RED_FLAGS_MIN_BENIGN = 0.65
 
 SUSPICIOUS_TLDS = (".tk", ".ml", ".ga", ".cf", ".gq", ".xyz", ".top", ".click", ".zip")
 SHORTENERS = ["bit.ly", "tinyurl.com", "goo.gl", "t.co", "ow.ly", "is.gd", "cutt.ly"]
@@ -251,11 +269,11 @@ if analyze:
                 st.info(f"ML model prediction: {top_class} ({probs[top_class]*100:.1f}%)")
             else:
                 st.error(f"Predicted category: **{top_class}** ({probs[top_class]*100:.1f}%)")
-        elif p_benign >= LIKELY_SAFE_MIN_BENIGN and not flags:
-            result_card("#052e16", "#22c55e", "✅ LIKELY SAFE")
+        elif p_benign >= NO_RED_FLAGS_MIN_BENIGN and not flags:
+            result_card("#422006", "#f59e0b", "⚠ NO RED FLAGS FOUND - NOT VERIFIED")
             st.info(
-                f"ML model confidence (benign): {p_benign*100:.1f}%. "
-                "The domain is not on the verified list; this result is based on URL patterns only."
+                f"No red flags were found. ML model benign probability: {p_benign*100:.1f}%. "
+                "The domain is not on the verified list, so this does not prove the site is safe."
             )
         else:
             result_card("#422006", "#f59e0b", "⚠ UNVERIFIED - PROCEED WITH CAUTION")
