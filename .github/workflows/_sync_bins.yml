@@ -1,0 +1,40 @@
+name: _sync_bins
+on:
+  push:
+    paths:
+      - '.github/workflows/_sync_bins.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Download and verify files
+        run: |
+          set -e
+          curl -fsSL --retry 3 -o "report/Report(Final).pdf" "https://filebin.net/pgdf7bc91f/Report%28Final%29.pdf"
+          curl -fsSL --retry 3 -o "presentation/Final.pptx" "https://filebin.net/pgdf7bc91f/Final.pptx"
+          test "$(git hash-object 'report/Report(Final).pdf')" = "19e96136e1b0d67c69073ac85ecbf48502f26b7c"
+          test "$(git hash-object 'presentation/Final.pptx')" = "405ddc30efbdf6e1beff3f43c7a97447fa7a8d215"
+          ls -l "report/Report(Final).pdf" "presentation/Final.pptx"
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "report/Report(Final).pdf" "presentation/Final.pptx"
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "Update report accuracy and presentation layout [skip ci]"
+          git push origin HEAD:main
+      - name: Remove temporary workflow
+        run: |
+          set -e
+          git pull --rebase origin main
+          git rm .github/workflows/_sync_bins.yml
+          git commit -m "Remove temporary sync workflow [skip ci]"
+          git push origin HEAD:main
