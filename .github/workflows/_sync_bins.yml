@@ -16,15 +16,12 @@ jobs:
           fetch-depth: 0
       - name: Download and verify files
         run: |
-          set -ex
+          set -e
           curl -fsSL --retry 3 -o "report/Report(Final).pdf" "https://pomf2.lain.la/f/vfepvgpr.pdf"
           curl -fsSL --retry 3 -o "presentation/Final.pptx" "https://pomf2.lain.la/f/c5roy9os.pptx"
-          ls -l "report/Report(Final).pdf" "presentation/Final.pptx"
-          echo "PDF hash: $(git hash-object 'report/Report(Final).pdf')"
-          echo "PPTX hash: $(git hash-object 'presentation/Final.pptx')"
-          sha256sum "report/Report(Final).pdf" "presentation/Final.pptx"
           test "$(git hash-object 'report/Report(Final).pdf')" = "19e96136e1b0d67c69073ac85ecbf48502f26b7c"
-          test "$(git hash-object 'presentation/Final.pptx')" = "405ddc30efbdf6e1beff3f43c7a97447fa7a8d215"
+          test "$(git hash-object 'presentation/Final.pptx')" = "405ddc30efbdf6e1bef3f43c7a97447fa7a8d215"
+          ls -l "report/Report(Final).pdf" "presentation/Final.pptx"
       - name: Commit and push
         run: |
           set -e
